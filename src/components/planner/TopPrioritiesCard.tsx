@@ -3,6 +3,7 @@ import {
   CATEGORY_BADGE_CLASSES,
   PRIORITY_BADGE_CLASSES,
 } from '../../data/plannerConstants'
+import { isTaskCompleted } from '../../utils/plannerStats'
 import type { PlannerTask } from '../../types/planner'
 
 interface TopPrioritiesCardProps {
@@ -17,7 +18,7 @@ export function TopPrioritiesCard({
   onToggleTop3,
 }: TopPrioritiesCardProps) {
   const slots = [0, 1, 2]
-  const doneCount = top3Tasks.filter((t) => t.completed).length
+  const doneCount = top3Tasks.filter(isTaskCompleted).length
 
   return (
     <section

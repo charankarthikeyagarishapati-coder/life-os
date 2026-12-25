@@ -53,9 +53,10 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
       for (const slice of slices) {
         await pushSlice(userId, slice)
       }
-      const now = new Date().toLocaleTimeString('en-IN', {
-        hour: '2-digit',
+      const now = new Date().toLocaleTimeString([], {
+        hour: 'numeric',
         minute: '2-digit',
+        hour12: true,
       })
       setLastSyncedAt(now)
       setSyncStatus('synced')
@@ -73,9 +74,10 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
     setSyncMessage('Syncing with cloud...')
     try {
       const result = await hydrateOrMigrateAll(targetUser.id)
-      const now = new Date().toLocaleTimeString('en-IN', {
-        hour: '2-digit',
+      const now = new Date().toLocaleTimeString([], {
+        hour: 'numeric',
         minute: '2-digit',
+        hour12: true,
       })
       setLastSyncedAt(now)
       setSyncStatus('synced')

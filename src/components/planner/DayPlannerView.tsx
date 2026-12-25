@@ -36,6 +36,7 @@ import type {
   TaskCategory,
   TaskPriority,
 } from '../../types/planner'
+import { computeDayPlannerStats, isTaskCompleted } from '../../utils/plannerStats'
 import { KpiStrip } from '../ui/KpiStrip'
 import { WorkspacePageHeader } from '../ui/WorkspacePageHeader'
 import { AddTaskPanel } from './AddTaskPanel'
@@ -137,16 +138,20 @@ export function DayPlannerView() {
     [dayRoutine, nowMinutes, selectedDate, todayISO],
   )
 
-  const dayTasks = useMemo(
-    () => state.tasks.filter((t) => t.date === selectedDate),
+  const plannerStats = useMemo(
+    () => computeDayPlannerStats(state.tasks, selectedDate),
     [state.tasks, selectedDate],
   )
-  const top3Tasks = useMemo(
-    () => dayTasks.filter((t) => t.isTop3).slice(0, 3),
-    [dayTasks],
-  )
-  const top3Done = top3Tasks.filter((t) => t.completed).length
-  const incompleteCount = dayTasks.filter((t) => !t.completed).length
+  const {
+    top3Tasks,
+    otherTasks,
+    top3Done,
+    top3Total,
+    top3Pct,
+    totalDone,
+    totalCount,
+    incompleteCount,
+  } = plannerStats
   const focusMinutesToday = meta.focusMinutesByDate[selectedDate] ?? 0
   const rolledOverSet = useMemo(
     () => new Set(meta.rolledOverTaskIds),
@@ -403,8 +408,8 @@ export function DayPlannerView() {
           {
             id: 'planner-top3',
             label: 'Priorities Done',
-            value: `${top3Done} / 3`,
-            meta: `${dayTasks.filter((t) => t.completed).length} of ${dayTasks.length} total tasks done`,
+            value: `${top3Done} / ${top3Total || 3}`,
+            meta: `${top3Pct}% · ${totalDone} of ${totalCount} total tasks done`,
           },
           {
             id: 'planner-slot',
@@ -682,15 +687,15 @@ export function DayPlannerView() {
               )}
 
               {/* Other tasks for today */}
-              {dayTasks.filter((t) => !t.isTop3).length > 0 && (
+              {otherTasks.length > 0 && (
                 <div className="space-y-2 border-t border-[#1e2634] pt-4">
                   <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
                     Other Scheduled Tasks
                   </p>
                   <ul className="space-y-2">
-                    {dayTasks
-                      .filter((t) => !t.isTop3)
-                      .map((task) => (
+                    {otherTasks.map((task) => {
+                      const taskDone = isTaskCompleted(task)
+                      return (
                         <li
                           key={task.id}
                           className="flex items-center justify-between gap-3 rounded-lg border border-[#1e2634] bg-[#0d1118] px-3.5 py-2.5"
@@ -701,7 +706,7 @@ export function DayPlannerView() {
                               onClick={() => handleToggleComplete(task.id)}
                               className="shrink-0"
                             >
-                              {task.completed ? (
+                              {taskDone ? (
                                 <CheckCircle2 className="h-4 w-4 text-emerald-400" />
                               ) : (
                                 <Circle className="h-4 w-4 text-slate-500" />
@@ -710,7 +715,7 @@ export function DayPlannerView() {
                             <div className="min-w-0">
                               <p
                                 className={`truncate text-xs font-medium ${
-                                  task.completed
+                                  taskDone
                                     ? 'text-slate-400 line-through'
                                     : 'text-slate-200'
                                 }`}
@@ -748,7 +753,8 @@ export function DayPlannerView() {
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </li>
-                      ))}
+                      )
+                    })}
                   </ul>
                 </div>
               )}

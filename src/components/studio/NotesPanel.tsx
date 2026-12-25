@@ -504,7 +504,14 @@ export function NotesPanel({
 
             <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--text-muted)' }}>
               <span>{statusMsg ?? 'Auto-saved locally.'}</span>
-              <span>Updated {new Date(activeNote.updatedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span>
+              <span>
+                Updated{' '}
+                {new Date(activeNote.updatedAt).toLocaleTimeString([], {
+                  hour: 'numeric',
+                  minute: '2-digit',
+                  hour12: true,
+                })}
+              </span>
             </div>
           </>
         )}

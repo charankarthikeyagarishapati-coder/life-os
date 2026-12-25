@@ -39,6 +39,7 @@ import {
   computeSpendingBreakdown,
   toPaise,
 } from '../../utils/moneyCalculations'
+import { computeDayPlannerStats } from '../../utils/plannerStats'
 import type { CoreOrbMood } from '../three/LifeCoreOrb3D'
 import { SceneBoundary } from '../three/SceneBoundary'
 import type { MoneyCommandType } from '../ui/CommandPalette'
@@ -189,18 +190,12 @@ export function OverviewView({
     }
   }, [transactions, budgets, currentMonth, todayISO])
 
-  // Day Planner Top 3 synced directly
-  const todayTasks = useMemo(
-    () => plannerState.tasks.filter((t) => t.date === todayISO),
+  // Day Planner Top 3 synced directly via shared helper
+  const plannerStats = useMemo(
+    () => computeDayPlannerStats(plannerState.tasks, todayISO),
     [plannerState.tasks, todayISO],
   )
-  const top3Tasks = useMemo(
-    () => todayTasks.filter((t) => t.isTop3).slice(0, 3),
-    [todayTasks],
-  )
-  const top3Done = top3Tasks.filter((t) => t.completed).length
-  const totalDone = todayTasks.filter((t) => t.completed).length
-  const top3Pct = top3Tasks.length > 0 ? Math.round((top3Done / top3Tasks.length) * 100) : 0
+  const { top3Tasks, top3Done, top3Total, top3Pct, totalDone } = plannerStats
 
   const toggleTop3 = (id: string) => {
     setPlannerState((prev) => ({
@@ -414,7 +409,7 @@ export function OverviewView({
               Priorities Done
             </p>
             <p className="font-display text-2xl font-bold tracking-tight tabular-nums" style={{ color: 'var(--text-primary)' }}>
-              {top3Done}/{top3Tasks.length || 3}
+              {top3Done}/{top3Total || 3}
             </p>
             <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
               {totalDone} tasks · {focusToday}m focus

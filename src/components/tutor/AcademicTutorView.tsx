@@ -11,7 +11,6 @@ import {
   generateCourseRoadmap,
   generateFollowUpReply,
   generateRevisionSummary,
-  getGeminiModelName,
   isGeminiConfigured,
 } from '../../services/tutorService'
 import { tutorStorage } from '../../services/tutorStorage'
@@ -328,7 +327,7 @@ export function AcademicTutorView() {
         title="Academic Tutor"
         subtitle={
           liveGeminiEnabled
-            ? `Zero-to-pro Socratic study room · ${getGeminiModelName()}`
+            ? 'Zero-to-pro Socratic study room · Powered by Gemini'
             : 'Zero-to-pro Socratic study room · Demo Mode'
         }
         tabs={[
