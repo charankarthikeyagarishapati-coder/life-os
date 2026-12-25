@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/supabase/:path*",
+      "destination": "https://ulgfdwjliyehsagwbmxf.supabase.co/:path*"
+    },
+    {
+      "source": "/((?!api/|supabase/).*)",
+      "destination": "/index.html"
+    }
+  ]
+}
