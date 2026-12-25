@@ -1,3 +1,4 @@
+import { getSupabaseAuthHeader } from '../lib/authHeaders'
 import type {
   CommFeedback,
   StudioAiMode,
@@ -62,7 +63,9 @@ async function callStudioGemini(
       : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(DEFAULT_MODEL)}:generateContent`
 
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-    if (!isProd && devKey) {
+    if (isProd) {
+      Object.assign(headers, await getSupabaseAuthHeader())
+    } else if (devKey) {
       headers['x-goog-api-key'] = devKey
     }
 

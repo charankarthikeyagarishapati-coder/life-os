@@ -1,3 +1,4 @@
+import { getSupabaseAuthHeader } from '../lib/authHeaders'
 import type { Course, QuizQuestion, SubjectTag, TutorStep } from '../types/tutor'
 
 const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash'
@@ -52,9 +53,10 @@ async function callGemini(
 
   let response: Response
   if (import.meta.env.PROD) {
+    const authHeaders = await getSupabaseAuthHeader()
     response = await fetch('/api/gemini', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
       body: JSON.stringify({
         model,
         contents,

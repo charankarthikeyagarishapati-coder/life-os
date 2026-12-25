@@ -1,3 +1,5 @@
+import { getSupabaseAuthHeader } from '../lib/authHeaders'
+
 const DEFAULT_MODEL = 'gemini-3.8-flash'
 const TIMEOUT_MS = 20_000
 
@@ -45,9 +47,10 @@ export async function callGeminiText(
   try {
     let response: Response
     if (import.meta.env.PROD) {
+      const authHeaders = await getSupabaseAuthHeader()
       response = await fetch('/api/gemini', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
           model,
           contents,

@@ -7,24 +7,147 @@ interface GeminiProxyPayload {
 }
 
 const DEFAULT_MODEL = 'gemini-3.8-flash'
-const MAX_BODY_CHARS = 4_200_000 // ~4 MB safe guard before Vercel's ~4.5 MB ceiling
+const MAX_BODY_CHARS = 4_200_000 // Stay safely under Vercel's ~4.5 MB serverless cap
 
-function jsonResponse(body: unknown, status: number): Response {
+const ALLOWED_MODELS = new Set<string>([
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+])
+
+const ALLOWED_MODES = new Set<string>([
+  'studio_note_enhance',
+  'studio_vlog_analyze',
+  'studio_comm_coach',
+  'studio_roleplay_turn',
+])
+
+function jsonResponse(
+  body: unknown,
+  status: number,
+  extraHeaders?: Record<string, string>,
+): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      ...(extraHeaders ?? {}),
+    },
   })
 }
 
-export async function POST(request: Request): Promise<Response> {
-  const apiKey = (process.env.GEMINI_API_KEY ?? '').trim()
-  if (!apiKey) {
-    return jsonResponse(
-      { error: 'GEMINI_API_KEY is not configured on the server.' },
-      500,
-    )
+function methodNotAllowed(): Response {
+  return jsonResponse({ error: 'Method not allowed. Use POST.' }, 405, {
+    Allow: 'POST',
+  })
+}
+
+export async function GET(): Promise<Response> {
+  return methodNotAllowed()
+}
+export async function PUT(): Promise<Response> {
+  return methodNotAllowed()
+}
+export async function PATCH(): Promise<Response> {
+  return methodNotAllowed()
+}
+export async function DELETE(): Promise<Response> {
+  return methodNotAllowed()
+}
+export async function OPTIONS(): Promise<Response> {
+  return methodNotAllowed()
+}
+
+async function verifySupabaseBearerToken(
+  authHeader: string | null,
+): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
+  const supabaseUrl = (
+    process.env.SUPABASE_URL ??
+    process.env.VITE_SUPABASE_URL ??
+    ''
+  )
+    .trim()
+    .replace(/\/+$/, '')
+  const supabaseKey = (
+    process.env.SUPABASE_PUBLISHABLE_KEY ??
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ??
+    ''
+  ).trim()
+
+  if (!supabaseUrl || !supabaseKey) {
+    return {
+      ok: false,
+      status: 500,
+      message: 'Server authentication service is not configured.',
+    }
   }
 
+  if (!authHeader || !/^Bearer\s+\S+$/i.test(authHeader.trim())) {
+    return {
+      ok: false,
+      status: 401,
+      message: 'Authentication required. Please sign in to use live AI.',
+    }
+  }
+
+  const token = authHeader.trim().replace(/^Bearer\s+/i, '')
+  let normalizedOrigin: string
+  try {
+    normalizedOrigin = new URL(supabaseUrl).origin
+  } catch {
+    return {
+      ok: false,
+      status: 500,
+      message: 'Server authentication configuration is invalid.',
+    }
+  }
+
+  try {
+    const res = await fetch(`${normalizedOrigin}/auth/v1/user`, {
+      method: 'GET',
+      headers: {
+        apikey: supabaseKey,
+        Authorization: `Bearer ${token}`,
+      },
+    })
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: 401,
+        message: 'Invalid or expired session. Please sign in again.',
+      }
+    }
+    return { ok: true }
+  } catch {
+    return {
+      ok: false,
+      status: 502,
+      message: 'Unable to verify session right now. Please try again.',
+    }
+  }
+}
+
+export async function POST(request: Request): Promise<Response> {
+  if (request.method !== 'POST') {
+    return methodNotAllowed()
+  }
+
+  // 1. Verify active Supabase user session before touching Gemini quota
+  const auth = await verifySupabaseBearerToken(request.headers.get('authorization'))
+  if (!auth.ok) {
+    return jsonResponse({ error: auth.message }, auth.status)
+  }
+
+  // 2. Ensure server-side Gemini key is present (never leak env names or values)
+  const apiKey = (process.env.GEMINI_API_KEY ?? '').trim()
+  if (!apiKey) {
+    return jsonResponse({ error: 'AI service is not configured on the server.' }, 500)
+  }
+
+  // 3. Enforce body size ceiling safely below Vercel's ~4.5 MB limit
   let rawBodyText: string
   try {
     rawBodyText = await request.text()
@@ -36,7 +159,7 @@ export async function POST(request: Request): Promise<Response> {
     return jsonResponse(
       {
         error:
-          'Media payload exceeds the 4 MB serverless limit. Use Transcript + Vision mode or record a shorter segment.',
+          'Media payload exceeds the safe 4 MB limit. Use Transcript + Vision mode or record a shorter clip.',
       },
       413,
     )
@@ -51,19 +174,32 @@ export async function POST(request: Request): Promise<Response> {
 
   if (!Array.isArray(payload.contents) || payload.contents.length === 0) {
     return jsonResponse(
-      { error: 'Missing required non-empty "contents" array in request body.' },
+      { error: 'Missing required non-empty "contents" array.' },
       400,
     )
   }
 
-  const defaultModel = (process.env.GEMINI_MODEL ?? '').trim() || DEFAULT_MODEL
+  // 4. Validate optional Studio mode against allowlist
+  if (payload.mode !== undefined) {
+    if (typeof payload.mode !== 'string' || !ALLOWED_MODES.has(payload.mode)) {
+      return jsonResponse({ error: 'Unsupported AI mode requested.' }, 400)
+    }
+  }
+
+  // 5. Enforce strict Gemini model allowlist
+  const envModel = (process.env.GEMINI_MODEL ?? '').trim()
+  const allowedModels = new Set(ALLOWED_MODELS)
+  if (envModel && /^[a-zA-Z0-9._-]+$/.test(envModel)) {
+    allowedModels.add(envModel)
+  }
+
+  const defaultModel = envModel || DEFAULT_MODEL
   const requestedModel =
     typeof payload.model === 'string' ? payload.model.trim() : ''
   const targetModel = requestedModel || defaultModel
 
-  // Restrict model names to safe characters before interpolating into URL
-  if (!/^[a-zA-Z0-9._-]+$/.test(targetModel)) {
-    return jsonResponse({ error: 'Invalid Gemini model name.' }, 400)
+  if (!allowedModels.has(targetModel)) {
+    return jsonResponse({ error: 'Requested Gemini model is not allowed.' }, 400)
   }
 
   const upstreamBody: Record<string, unknown> = {
@@ -96,28 +232,41 @@ export async function POST(request: Request): Promise<Response> {
       data = rawText ? JSON.parse(rawText) : {}
     } catch {
       return jsonResponse(
-        { error: 'Upstream Gemini API returned a non-JSON response.' },
+        { error: 'Upstream AI service returned an invalid response.' },
         502,
       )
     }
 
     if (!upstream.ok) {
+      if (upstream.status === 429) {
+        return jsonResponse(
+          { error: 'AI rate limit reached. Please wait a moment and retry.' },
+          429,
+        )
+      }
+      if (upstream.status === 400) {
+        return jsonResponse(
+          { error: 'AI request was rejected due to invalid input format.' },
+          400,
+        )
+      }
+      if (upstream.status === 401 || upstream.status === 403) {
+        return jsonResponse(
+          { error: 'Server AI credentials were rejected upstream.' },
+          502,
+        )
+      }
       return jsonResponse(
-        {
-          error: 'Upstream Gemini API request failed.',
-          status: upstream.status,
-          details: data,
-        },
-        upstream.status >= 400 && upstream.status < 600
-          ? upstream.status
-          : 502,
+        { error: 'Upstream AI request failed. Please try again.' },
+        upstream.status >= 500 && upstream.status < 600 ? upstream.status : 502,
       )
     }
 
     return jsonResponse(data, 200)
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : 'Failed to reach Gemini API.'
-    return jsonResponse({ error: message }, 500)
+  } catch {
+    return jsonResponse(
+      { error: 'Unable to reach AI service. Please try again.' },
+      502,
+    )
   }
 }

@@ -5,6 +5,7 @@ import {
   getMonthDaysInfo,
   getTodayISO,
 } from '../data/moneyConstants'
+import { getSupabaseAuthHeader } from '../lib/authHeaders'
 import type {
   CategoryBudgets,
   CategoryFilter,
@@ -486,9 +487,10 @@ async function callSingleGeminiModel(
   signal: AbortSignal,
 ): Promise<Response> {
   if (import.meta.env.PROD) {
+    const authHeaders = await getSupabaseAuthHeader()
     return fetch('/api/gemini', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
       body: JSON.stringify({ model, ...payload }),
       signal,
     })
